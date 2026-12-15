@@ -1,0 +1,292 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Security Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'schoolName', 'academicYear', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'schoolName', 'academicYear', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.schoolName is string && data.schoolName.size() <= 160
+        && data.academicYear is string && data.academicYear.size() >= 1 && data.academicYear.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassroom(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'academicTerm', 'homeroomNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'academicTerm', 'homeroomNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.academicTerm is string && data.academicTerm.size() >= 1 && data.academicTerm.size() <= 30
+        && data.homeroomNote is string && data.homeroomNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'classroomId', 'studentCode', 'prefix', 'firstName', 'lastName',
+          'seatNumber', 'guardianName', 'guardianPhone', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'classroomId', 'studentCode', 'prefix', 'firstName', 'lastName',
+          'seatNumber', 'guardianName', 'guardianPhone', 'status', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.classroomId)
+        && data.studentCode is string && data.studentCode.size() >= 1 && data.studentCode.size() <= 30
+        && data.prefix is string && data.prefix.size() >= 1 && data.prefix.size() <= 20
+        && data.prefix in ['เด็กชาย', 'เด็กหญิง', 'นาย', 'นางสาว', 'อื่นๆ']
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 80
+        && data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 80
+        && data.seatNumber is number && data.seatNumber >= 1 && data.seatNumber <= 200
+        && data.guardianName is string && data.guardianName.size() <= 120
+        && data.guardianPhone is string && data.guardianPhone.size() <= 30
+        && data.status is string && data.status in ['active', 'transferred', 'graduated']
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'classroomId', 'code', 'name', 'credits',
+          'maxWork', 'maxMidterm', 'maxFinal', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'classroomId', 'code', 'name', 'credits',
+          'maxWork', 'maxMidterm', 'maxFinal', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.classroomId)
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 20
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.credits is number && data.credits >= 0.5 && data.credits <= 10
+        && data.maxWork is number && data.maxWork >= 0 && data.maxWork <= 100
+        && data.maxMidterm is number && data.maxMidterm >= 0 && data.maxMidterm <= 100
+        && data.maxFinal is number && data.maxFinal >= 0 && data.maxFinal <= 100
+        && (data.maxWork + data.maxMidterm + data.maxFinal) == 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGradeRecord(data) {
+      return data.keys().hasAll([
+          'ownerId', 'classroomId', 'studentId', 'subjectId',
+          'workScore', 'midtermScore', 'finalScore', 'totalScore',
+          'gradePoint', 'teacherComment', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'classroomId', 'studentId', 'subjectId',
+          'workScore', 'midtermScore', 'finalScore', 'totalScore',
+          'gradePoint', 'teacherComment', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.classroomId)
+        && isValidId(data.studentId)
+        && isValidId(data.subjectId)
+        && data.workScore is number && data.workScore >= 0 && data.workScore <= 100
+        && data.midtermScore is number && data.midtermScore >= 0 && data.midtermScore <= 100
+        && data.finalScore is number && data.finalScore >= 0 && data.finalScore <= 100
+        && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100
+        && data.gradePoint is number && data.gradePoint in [0, 1, 1.5, 2, 2.5, 3, 3.5, 4]
+        && data.teacherComment is string && data.teacherComment.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'classroomId', 'studentId', 'date', 'status',
+          'behaviorNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'classroomId', 'studentId', 'date', 'status',
+          'behaviorNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.classroomId)
+        && isValidId(data.studentId)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status is string && data.status in ['present', 'late', 'absent', 'leave']
+        && data.behaviorNote is string && data.behaviorNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && isOwner(teacherId);
+      allow list: if false;
+      allow create: if isValidId(teacherId)
+        && isOwner(teacherId)
+        && isValidTeacher(incoming())
+        && incoming().uid == teacherId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(teacherId)
+        && isOwner(teacherId)
+        && isValidTeacher(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'academicYear', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /classrooms/{classroomId} {
+      allow get: if isValidId(classroomId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(classroomId)
+        && isSignedIn()
+        && isValidClassroom(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(classroomId)
+        && isOwner(existing().ownerId)
+        && isValidClassroom(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'academicTerm', 'homeroomNote', 'updatedAt']);
+      allow delete: if isValidId(classroomId) && isOwner(existing().ownerId);
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(studentId)
+        && isSignedIn()
+        && isValidStudent(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/classrooms/$(incoming().classroomId))
+        && getAfter(/databases/$(database)/documents/classrooms/$(incoming().classroomId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(studentId)
+        && isOwner(existing().ownerId)
+        && isValidStudent(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().classroomId == existing().classroomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentCode', 'prefix', 'firstName', 'lastName', 'seatNumber',
+            'guardianName', 'guardianPhone', 'status', 'notes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isValidId(studentId) && isOwner(existing().ownerId);
+    }
+
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(subjectId)
+        && isSignedIn()
+        && isValidSubject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/classrooms/$(incoming().classroomId))
+        && getAfter(/databases/$(database)/documents/classrooms/$(incoming().classroomId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(subjectId)
+        && isOwner(existing().ownerId)
+        && isValidSubject(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().classroomId == existing().classroomId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'credits', 'maxWork', 'maxMidterm', 'maxFinal', 'updatedAt'
+        ]);
+      allow delete: if isValidId(subjectId) && isOwner(existing().ownerId);
+    }
+
+    match /gradeRecords/{gradeId} {
+      allow get: if isValidId(gradeId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(gradeId)
+        && isSignedIn()
+        && isValidGradeRecord(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        && getAfter(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/students/$(incoming().studentId)).data.classroomId == incoming().classroomId
+        && existsAfter(/databases/$(database)/documents/subjects/$(incoming().subjectId))
+        && getAfter(/databases/$(database)/documents/subjects/$(incoming().subjectId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/subjects/$(incoming().subjectId)).data.classroomId == incoming().classroomId;
+      allow update: if isValidId(gradeId)
+        && isOwner(existing().ownerId)
+        && isValidGradeRecord(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().classroomId == existing().classroomId
+        && incoming().studentId == existing().studentId
+        && incoming().subjectId == existing().subjectId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'workScore', 'midtermScore', 'finalScore', 'totalScore',
+          'gradePoint', 'teacherComment', 'updatedAt'
+        ]);
+      allow delete: if isValidId(gradeId) && isOwner(existing().ownerId);
+    }
+
+    match /attendanceLogs/{logId} {
+      allow get: if isValidId(logId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(logId)
+        && isSignedIn()
+        && isValidAttendanceLog(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        && getAfter(/databases/$(database)/documents/students/$(incoming().studentId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/students/$(incoming().studentId)).data.classroomId == incoming().classroomId;
+      allow update: if isValidId(logId)
+        && isOwner(existing().ownerId)
+        && isValidAttendanceLog(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().classroomId == existing().classroomId
+        && incoming().studentId == existing().studentId
+        && incoming().date == existing().date
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'behaviorNote', 'updatedAt']);
+      allow delete: if isValidId(logId) && isOwner(existing().ownerId);
+    }
+  }
+}

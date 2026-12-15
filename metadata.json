@@ -1,0 +1,6 @@
+{
+  "name": "KruTrack — ระบบบันทึกข้อมูลนักเรียนและติดตามผลการเรียน",
+  "description": "ระบบบันทึกข้อมูลนักเรียน ติดตามคะแนนและผลการเรียน พร้อมออกรายงานสรุปรายบุคคลและรายห้องเรียน ใช้งานได้ทุกแพลตฟอร์ม ทั้ง Android, iOS และเว็บ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
